@@ -19,10 +19,12 @@ import { formatarDocumento } from '../../domain/destinatario';
 import { nowIso } from '../../domain/format';
 import type { Fornecedor } from '../../domain/types';
 import { ecrsDaGaveta, seloDaFilial } from '../../domain/qualificacao';
+import { confereOCnpj, problemaDoCnpj } from '../../domain/fornecedores';
 import { AjudaDaEcr } from '../../components/Ajuda/AjudaDaEcr';
 import { useQualificacoesDoDia } from '../../stores/useQualificacaoStore';
 import { SeloDaQualificacao } from './SeloDaQualificacao';
 import { FichaDaEmpresa } from './FichaDaEmpresa';
+import styles from './FornecedorDrawer.module.css';
 
 interface Props {
   open: boolean;
@@ -65,6 +67,9 @@ export function FornecedorDrawer({ open, fornecedor, onClose, aoCriar }: Props) 
   const editaOk = podeEditar(perfil?.papel);
   const qualificacoes = useQualificacoesDoDia();
   const [fichaAberta, setFichaAberta] = useState(false);
+  // O CNPJ conferido na tela (CTO-D1041 §4.2): o aviso aparece quando a pessoa sai do campo, ou ao gravar.
+  const [cnpjTocado, setCnpjTocado] = useState(false);
+  const problemaCnpj = confereOCnpj(!fornecedor, fornecedor?.cnpj, form.cnpj) ? problemaDoCnpj(form.cnpj) : '';
 
   function set<K extends keyof Fornecedor>(key: K, value: Fornecedor[K]) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -77,6 +82,11 @@ export function FornecedorDrawer({ open, fornecedor, onClose, aoCriar }: Props) 
   async function handleSave() {
     if (!form.razao_social.trim()) {
       showToast('Razão social é obrigatória.', 'warning');
+      return;
+    }
+    if (problemaCnpj) {
+      setCnpjTocado(true);
+      showToast(problemaCnpj, 'warning');
       return;
     }
     setSalvando(true);
@@ -136,6 +146,16 @@ export function FornecedorDrawer({ open, fornecedor, onClose, aoCriar }: Props) 
           value={form.cnpj}
           placeholder="00.000.000/0000-00"
           onChange={(e) => set('cnpj', e.target.value)}
+          onBlur={() => setCnpjTocado(true)}
+          aria-invalid={cnpjTocado && !!problemaCnpj}
+          aria-describedby={cnpjTocado && problemaCnpj ? 'cnpj-problema' : undefined}
+          aviso={
+            cnpjTocado && problemaCnpj ? (
+              <span id="cnpj-problema" className={styles.problema} role="alert" data-problema-do-cnpj>
+                {problemaCnpj}
+              </span>
+            ) : undefined
+          }
         />
         <Field
           label="I.E."
