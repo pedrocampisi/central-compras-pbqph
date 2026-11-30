@@ -1,0 +1,54 @@
+{
+  "dia_1366": {
+    "frase": "Este CNPJ não confere: os dois últimos números não batem com os outros. Algum número pode ter sido trocado — confira na nota ou no cartão do CNPJ.",
+    "campoMarcado": true,
+    "tamanhoDaLetra": "13px",
+    "cor": "rgb(130, 40, 26)",
+    "rolaDeLado": 0,
+    "preparo": {
+      "abriu": true,
+      "r1": true,
+      "r2": true
+    },
+    "corrigidoSomeAFrase": true
+  },
+  "noite_1366": {
+    "frase": "Este CNPJ não confere: os dois últimos números não batem com os outros. Algum número pode ter sido trocado — confira na nota ou no cartão do CNPJ.",
+    "campoMarcado": true,
+    "tamanhoDaLetra": "13px",
+    "cor": "rgb(255, 123, 107)",
+    "rolaDeLado": 0,
+    "preparo": {
+      "abriu": true,
+      "r1": true,
+      "r2": true
+    },
+    "corrigidoSomeAFrase": true
+  },
+  "dia_375": {
+    "frase": "Este CNPJ não confere: os dois últimos números não batem com os outros. Algum número pode ter sido trocado — confira na nota ou no cartão do CNPJ.",
+    "campoMarcado": true,
+    "tamanhoDaLetra": "13px",
+    "cor": "rgb(130, 40, 26)",
+    "rolaDeLado": 0,
+    "preparo": {
+      "abriu": true,
+      "r1": true,
+      "r2": true
+    },
+    "corrigidoSomeAFrase": true
+  },
+  "noite_375": {
+    "frase": "Este CNPJ não confere: os dois últimos números não batem com os outros. Algum número pode ter sido trocado — confira na nota ou no cartão do CNPJ.",
+    "campoMarcado": true,
+    "tamanhoDaLetra": "13px",
+    "cor": "rgb(255, 123, 107)",
+    "rolaDeLado": 0,
+    "preparo": {
+      "abriu": true,
+      "r1": true,
+      "r2": true
+    },
+    "corrigidoSomeAFrase": true
+  }
+}
