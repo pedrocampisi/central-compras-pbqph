@@ -1,0 +1,53 @@
+{
+  "dia_1366": {
+    "abriu": true,
+    "semFraseDoCnpj": true,
+    "criado": {
+      "toasts": [
+        "Fornecedor criado."
+      ],
+      "gavetaAberta": false
+    },
+    "semApelido": {
+      "toasts": [
+        "Esta empresa ainda não está cadastrada. Dê o nome pelo qual a equipe a conhece (o nome fantasia) e grave de novo."
+      ],
+      "gavetaAberta": true,
+      "rolaDeLado": 0
+    }
+  },
+  "noite_1366": {
+    "abriu": true,
+    "semFraseDoCnpj": true,
+    "criado": {
+      "toasts": [
+        "Fornecedor criado."
+      ],
+      "gavetaAberta": false
+    },
+    "semApelido": {
+      "toasts": [
+        "Esta empresa ainda não está cadastrada. Dê o nome pelo qual a equipe a conhece (o nome fantasia) e grave de novo."
+      ],
+      "gavetaAberta": true,
+      "rolaDeLado": 0
+    }
+  },
+  "dia_375": {
+    "abriu": true,
+    "semFraseDoCnpj": true,
+    "criado": {
+      "toasts": [
+        "Fornecedor criado."
+      ],
+      "gavetaAberta": false
+    },
+    "semApelido": {
+      "toasts": [
+        "Esta empresa ainda não está cadastrada. Dê o nome pelo qual a equipe a conhece (o nome fantasia) e grave de novo."
+      ],
+      "gavetaAberta": true,
+      "rolaDeLado": 0
+    }
+  }
+}
