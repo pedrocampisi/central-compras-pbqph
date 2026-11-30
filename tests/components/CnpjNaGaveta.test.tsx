@@ -55,8 +55,13 @@ describe('CTO-D1041 §4.2 — a regra do CNPJ', () => {
     expect(problemaDoCnpj('00.000.000/0000-00')).toBe('Este CNPJ não existe: são 14 números iguais.');
     expect(problemaDoCnpj('12.ABC.345/01DE-35')).toMatch(/^Este CNPJ tem letras/);
   });
-  it('um dígito do meio trocado também não passa', () => {
+  it('um dígito do meio trocado também não passa, nem só o último', () => {
     expect(problemaDoCnpj('11.222.334/0001-81')).not.toBe('');
+    expect(problemaDoCnpj('11.222.333/0001-80')).not.toBe('');
+  });
+  it('o resto menor que 2 dá dígito 0, nos dois dígitos (a conta da Receita)', () => {
+    // 0505: o primeiro resto é 0; 1820: o segundo é 1; 1900: os dois são 0.
+    for (const c of ['11.222.333/0005-05', '11.222.333/0018-20', '11.222.333/0019-00']) expect(problemaDoCnpj(c)).toBe('');
   });
   it('confere no cadastro novo sempre; na edição, só se o CNPJ mudou', () => {
     expect(confereOCnpj(true, undefined, '')).toBe(true);
