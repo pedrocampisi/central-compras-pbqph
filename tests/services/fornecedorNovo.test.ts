@@ -73,6 +73,9 @@ describe('D1041 — os argumentos da função', () => {
     expect(p_fornecedor['documento']).toBe('98765436000176');
     expect(p_fornecedor['telefones']).toEqual(['(34) 3333-0000']);
   });
+  it('nem com um id de verdade no formulário o id vai junto', () => {
+    expect(Object.keys(argumentosDoFornecedorNovo({ ...novo(), id: 'uuid-qualquer' }).p_fornecedor).sort()).toEqual(CHAVES);
+  });
   it('o apelido da empresa é o nome fantasia; vazio vai nulo, e o banco pede o nome', () => {
     expect(argumentosDoFornecedorNovo(novo()).p_apelido_empresa).toBe('Aurora Tintas');
     expect(argumentosDoFornecedorNovo({ ...novo(), nome_fantasia: '  ' }).p_apelido_empresa).toBeNull();
@@ -132,6 +135,11 @@ describe('D1041 §4.3 — as recusas novas', () => {
     const erro = await cadastrarFornecedorNovo(novo()).catch((e: unknown) => e);
     expect(erro).not.toBeInstanceOf(TravaDoBanco);
     expect((erro as Error).message).toBe('Falha ao cadastrar fornecedor: campo_desconhecido: fornece_material');
+  });
+  it('outro código, mesmo com dica, não vira frase de gente', async () => {
+    banco.resposta = { data: null, error: { code: '22023', message: 'campo_desconhecido: x', hint: 'dica técnica' } };
+    const erro = await cadastrarFornecedorNovo(novo()).catch((e: unknown) => e);
+    expect(erro).not.toBeInstanceOf(TravaDoBanco);
   });
   it('23514 sem frase (um CHECK comum) também sobe cru', async () => {
     banco.resposta = { data: null, error: { code: '23514', message: 'fornecedores_uf_check', hint: '' } };
