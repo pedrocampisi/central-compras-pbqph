@@ -11,7 +11,7 @@ import { EnderecoFields } from '../../components/EnderecoFields/EnderecoFields';
 import { Button } from '../../components/Button/Button';
 import { useUiStore } from '../../stores/useUiStore';
 import { useAuthStore } from '../../stores/useAuthStore';
-import { salvarFornecedor } from '../../services/supabase/dados';
+import { cadastrarFornecedorNovo, salvarFornecedor } from '../../services/supabase/dados';
 import { recarregarDados } from '../../services/supabase/sync';
 import { podeEditar } from '../../services/supabase/auth';
 import { uid } from '../../domain/id';
@@ -92,11 +92,29 @@ export function FornecedorDrawer({ open, fornecedor, onClose, aoCriar }: Props) 
     setSalvando(true);
     try {
       // Grava direto no banco; a lista é recarregada de lá em seguida.
-      const id = await salvarFornecedor({ ...form, atualizado_em: nowIso() });
+      if (fornecedor) {
+        await salvarFornecedor({ ...form, atualizado_em: nowIso() });
+        await recarregarDados();
+        showToast('Fornecedor atualizado.', 'success');
+        onClose();
+        return;
+      }
+      // O novo vai pela função do Banco, que cria a empresa quando ela ainda
+      // não existe (CTO-D1041). CNPJ que já é fornecedor não cria nem muda nada.
+      const r = await cadastrarFornecedorNovo({ ...form, atualizado_em: nowIso() });
       await recarregarDados();
-      showToast(fornecedor ? 'Fornecedor atualizado.' : 'Fornecedor criado.', 'success');
+      if (r.jaExistia) {
+        showToast(`Este CNPJ já está cadastrado, como ${r.razaoSocial || 'outro fornecedor'}. Nada foi criado nem mudado.`, 'info');
+      } else {
+        showToast(
+          r.tinhaPedidoRecusado
+            ? 'Fornecedor criado. Este CNPJ tinha um pedido de cadastro recusado antes; o cadastro entrou mesmo assim.'
+            : 'Fornecedor criado.',
+          'success',
+        );
+      }
       onClose();
-      if (!fornecedor) aoCriar?.(id);
+      aoCriar?.(r.id);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Falha ao gravar fornecedor.', 'error');
     } finally {

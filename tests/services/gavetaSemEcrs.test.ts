@@ -11,6 +11,10 @@ const tocadas = vi.hoisted(() => [] as string[]);
 vi.mock('../../src/services/supabase/client', () => {
   function tabela(esquema: string) {
     return {
+      rpc(nome: string) {
+        tocadas.push(`${esquema}.rpc.${nome}`);
+        return Promise.resolve({ data: { desfecho: 'criado', fornecedor_id: 'uuid-nova' }, error: null });
+      },
       from(nome: string) {
         const b: Record<string, unknown> = {};
         for (const m of ['select', 'insert', 'upsert', 'update', 'delete', 'eq', 'in', 'is', 'order', 'range']) {
@@ -45,10 +49,10 @@ describe('D614 §2.1 — salvar o fornecedor não toca a fornecedor_ecrs', () =>
     expect(tocadas.filter((t) => t.includes('fornecedor_ecrs'))).toEqual([]);
   });
 
-  it('cadastro novo: o mesmo', async () => {
+  it('cadastro novo: o mesmo (ele vai pela função do Banco, D1041)', async () => {
     const f = normalizeFornecedor({ id: 'forn-novo', razao_social: 'Nova (teste)', ecrs_atende: [5] });
-    await salvarFornecedor(f);
-    expect(tocadas).toContain('core.fornecedores.upsert');
+    expect(await salvarFornecedor(f)).toBe('uuid-nova');
+    expect(tocadas).toEqual(['core.rpc.cadastrar_fornecedor_novo']);
     expect(tocadas.filter((t) => t.includes('fornecedor_ecrs'))).toEqual([]);
   });
 });

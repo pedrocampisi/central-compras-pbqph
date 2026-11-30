@@ -8,14 +8,19 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
  * CNPJs e empresas INVENTADOS; banco falso.
  */
 
-const salvar = vi.fn(async () => 'f-novo');
+const salvar = vi.fn(async () => 'f-antigo');
+const cadastrar = vi.fn(async (): Promise<unknown> => ({ id: 'f-novo', jaExistia: false, razaoSocial: '', tinhaPedidoRecusado: false }));
 vi.mock('../../src/services/supabase/client', () => ({
   supabase: { auth: { getSession: async () => ({ data: { session: null } }) } },
   core: () => ({}),
   compras: () => ({}),
 }));
 vi.mock('../../src/services/supabase/sync', () => ({ recarregarDados: vi.fn(async () => {}) }));
-vi.mock('../../src/services/supabase/dados', () => ({ salvarFornecedor: (...a: unknown[]) => salvar(...(a as [])) }));
+vi.mock('../../src/services/supabase/dados', async (original) => ({
+  TravaDoBanco: (await original<typeof import('../../src/services/supabase/dados')>()).TravaDoBanco,
+  salvarFornecedor: (...a: unknown[]) => salvar(...(a as [])),
+  cadastrarFornecedorNovo: (...a: unknown[]) => cadastrar(...(a as [])),
+}));
 
 import { FornecedorDrawer } from '../../src/features/fornecedores/FornecedorDrawer';
 import { normalizeFornecedor } from '../../src/domain/normalize';
@@ -39,6 +44,7 @@ const criar = () => fireEvent.click(screen.getByRole('button', { name: 'Criar' }
 
 beforeEach(() => {
   salvar.mockClear();
+  cadastrar.mockClear();
   useAuthStore.setState({ perfil: { papel: 'admin' } as never });
   useUiStore.setState({ toasts: [] } as never);
 });
@@ -81,7 +87,7 @@ describe('CTO-D1041 §4.2 — a gaveta confere antes de mandar', () => {
     expect(cnpj().getAttribute('aria-invalid')).toBe('true');
     expect(cnpj().getAttribute('aria-describedby')).toBe(aviso.id);
     criar();
-    expect(salvar).not.toHaveBeenCalled();
+    expect(cadastrar).not.toHaveBeenCalled();
   });
 
   it('ao gravar sem ter saído do campo, a frase aparece também', () => {
@@ -91,7 +97,7 @@ describe('CTO-D1041 §4.2 — a gaveta confere antes de mandar', () => {
     expect(document.querySelector('[data-problema-do-cnpj]')!.textContent).toBe(
       'O CNPJ tem 14 números, e este tem 12. Confira o que foi digitado.',
     );
-    expect(salvar).not.toHaveBeenCalled();
+    expect(cadastrar).not.toHaveBeenCalled();
   });
 
   it('corrigido, a frase some e o cadastro vai', async () => {
@@ -102,7 +108,7 @@ describe('CTO-D1041 §4.2 — a gaveta confere antes de mandar', () => {
     expect(document.querySelector('[data-problema-do-cnpj]')).toBeNull();
     expect(cnpj().getAttribute('aria-invalid')).toBe('false');
     criar();
-    await waitFor(() => expect(salvar).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(cadastrar).toHaveBeenCalledTimes(1));
   });
 
   it('a edição de um cadastro antigo com CNPJ errado, sem mexer no CNPJ, continua gravando', async () => {
@@ -113,5 +119,60 @@ describe('CTO-D1041 §4.2 — a gaveta confere antes de mandar', () => {
     expect(document.querySelector('[data-problema-do-cnpj]')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
     await waitFor(() => expect(salvar).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('CTO-D1041 §4.1 — o novo vai pela função do Banco; a edição, não', () => {
+  const toasts = () => useUiStore.getState().toasts.map((t) => `${t.tone}: ${t.message}`);
+  function novoCerto(aoCriar = vi.fn()) {
+    render(<FornecedorDrawer open fornecedor={null} onClose={() => {}} aoCriar={aoCriar} />);
+    fireEvent.change(campo(/Razão Social/), { target: { value: 'AURORA TINTAS LTDA (teste)' } });
+    fireEvent.change(cnpj(), { target: { value: '98.765.436/0001-76' } });
+    return aoCriar;
+  }
+
+  it('o "Criar" chama a função, e não o upsert; volta o id para qualificar', async () => {
+    const aoCriar = novoCerto();
+    criar();
+    await waitFor(() => expect(aoCriar).toHaveBeenCalledWith('f-novo'));
+    expect(cadastrar).toHaveBeenCalledTimes(1);
+    expect(salvar).not.toHaveBeenCalled();
+    expect(toasts()).toContain('success: Fornecedor criado.');
+  });
+
+  it('CNPJ que já é fornecedor: diz que nada mudou e abre o que existe', async () => {
+    cadastrar.mockResolvedValueOnce({ id: 'f-velho', jaExistia: true, razaoSocial: 'BETA LTDA (teste)', tinhaPedidoRecusado: false });
+    const aoCriar = novoCerto();
+    criar();
+    await waitFor(() => expect(aoCriar).toHaveBeenCalledWith('f-velho'));
+    expect(toasts()).toContain('info: Este CNPJ já está cadastrado, como BETA LTDA (teste). Nada foi criado nem mudado.');
+  });
+
+  it('o pedido recusado antes é avisado, e o cadastro entra', async () => {
+    cadastrar.mockResolvedValueOnce({ id: 'f-novo', jaExistia: false, razaoSocial: '', tinhaPedidoRecusado: true });
+    novoCerto();
+    criar();
+    await waitFor(() => expect(toasts().some((t) => t.startsWith('success: Fornecedor criado. Este CNPJ tinha um pedido'))).toBe(true));
+  });
+
+  it('a recusa do Banco aparece com a frase dele, e a gaveta fica aberta', async () => {
+    const frase = 'Esta empresa ainda não está cadastrada. Dê o nome pelo qual a equipe a conhece (o nome fantasia) e grave de novo.';
+    const { TravaDoBanco } = await import('../../src/services/supabase/dados');
+    cadastrar.mockRejectedValueOnce(new TravaDoBanco(frase));
+    const fechar = vi.fn();
+    render(<FornecedorDrawer open fornecedor={null} onClose={fechar} />);
+    fireEvent.change(campo(/Razão Social/), { target: { value: 'AURORA TINTAS LTDA (teste)' } });
+    criar();
+    await waitFor(() => expect(toasts()).toContain(`error: ${frase}`));
+    expect(fechar).not.toHaveBeenCalled();
+  });
+
+  it('a edição grava pelo caminho de sempre, sem a função', async () => {
+    const antigo = normalizeFornecedor({ id: 'f-antigo', razao_social: 'BETA CONCRETO (teste)', cnpj: '11222333000181' });
+    render(<FornecedorDrawer open fornecedor={antigo} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(salvar).toHaveBeenCalledTimes(1));
+    expect(cadastrar).not.toHaveBeenCalled();
+    expect(toasts()).toContain('success: Fornecedor atualizado.');
   });
 });
