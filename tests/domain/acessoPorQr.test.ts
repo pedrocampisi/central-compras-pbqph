@@ -73,6 +73,13 @@ describe('o QR lido pelo ícone', () => {
     expect(acessoDoTextoLido(LINK, aceitas)).toEqual({ codigo: CODIGO, tipo: 'magiclink' });
   });
 
+  it('o QR de 24 horas (qr_do_mestre, Banco D1036b) também entra, pelo endereço e pelo link do Banco', () => {
+    const a = { codigo: CODIGO, tipo: 'qr_do_mestre' };
+    expect(acessoDoTextoLido(enderecoDoQr(OC, a), aceitas)).toEqual(a);
+    expect(acessoDoHash(new URL(enderecoDoQr(OC, a)).hash)).toEqual(a);
+    expect(acessoDoLink(`${SERVIDOR}/entrar?token=${CODIGO}&type=qr_do_mestre`)).toEqual(a);
+  });
+
   it('QR de outro lugar, mesmo com o mesmo formato, não vira tentativa de entrar', () => {
     expect(acessoDoTextoLido(`https://outro-lugar.invalid/#entrar=${CODIGO}&tipo=magiclink`, aceitas)).toBeNull();
     expect(acessoDoTextoLido('PIX 000201...', aceitas)).toBeNull();
