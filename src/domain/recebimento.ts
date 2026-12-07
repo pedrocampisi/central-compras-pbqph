@@ -254,13 +254,16 @@ export type TiquesDoMestre = Record<number, boolean>;
 
 /**
  * O tique de cada item que a resposta de hoje já diz (CTO-D1036 §2.2): "Sim",
- * todos; "Só uma parte", os que estão com o pedido ou mais; sem resposta, nenhum.
+ * todos; "Só uma parte", os que estão com o pedido ou mais. Sem resposta ainda,
+ * os que ele já ticou, conferindo peça por peça (CTO-D1036e): o tique fica na
+ * contagem, com a quantidade pedida, e por isso fica no celular como o resto.
  */
 export function tiquesDaResposta(cartao: CartaoAChegar, tudo: boolean | null, contagem: ContagemDoMestre): TiquesDoMestre {
   const t: TiquesDoMestre = {};
   for (const i of cartao.itens) {
     const q = quantidadeEscrita(escritoNoItem(i, contagem));
-    t[i.posicao!] = tudo === true || (tudo === false && q !== null && q >= i.quantidade);
+    const cheio = q !== null && q >= i.quantidade;
+    t[i.posicao!] = tudo === true || (tudo === false && cheio) || (tudo === null && contagem[i.posicao!] !== undefined && cheio);
   }
   return t;
 }
@@ -270,13 +273,23 @@ export function tiquesDaResposta(cartao: CartaoAChegar, tudo: boolean | null, co
  * guarda não muda. Todos ticados é o "Sim"; um sem tique é o "Só uma parte",
  * com o campo de quanto veio daquele item (D794) — vazio, para ele escrever,
  * a não ser que já tenha escrito menos que o pedido.
+ *
+ * Antes de responder (`antes` nulo), ele está conferindo peça por peça
+ * (CTO-D1036e): o tique só marca a peça que veio inteira, e a resposta fica
+ * em aberto até a última peça ticada (o "Sim") ou o "Só uma parte".
  */
 export function respostaDosTiques(
   cartao: CartaoAChegar,
   tiques: TiquesDoMestre,
   contagem: ContagemDoMestre,
-): { tudo: boolean; contagem: ContagemDoMestre } {
+  antes: boolean | null = false,
+): { tudo: boolean | null; contagem: ContagemDoMestre } {
   if (cartao.itens.every((i) => tiques[i.posicao!])) return { tudo: true, contagem: {} };
+  if (antes === null) {
+    const ticadas: ContagemDoMestre = {};
+    for (const i of cartao.itens) if (tiques[i.posicao!]) ticadas[i.posicao!] = quantidadeFalada(i.quantidade);
+    return { tudo: null, contagem: ticadas };
+  }
   const nova: ContagemDoMestre = {};
   for (const i of cartao.itens) {
     if (tiques[i.posicao!]) continue;
@@ -285,6 +298,19 @@ export function respostaDosTiques(
     nova[i.posicao!] = ja !== undefined && (q === null || q < i.quantidade) ? ja : '';
   }
   return { tudo: false, contagem: nova };
+}
+
+/**
+ * O "Só uma parte" tocado (CTO-D1036e): a peça já ticada continua ticada, e a
+ * sem tique abre o campo de quanto veio, vazio. Depois do "Sim", nenhuma fica
+ * ticada: ele escreve quanto veio e tica a que veio inteira.
+ */
+export function contagemDoSoUmaParte(cartao: CartaoAChegar, antes: boolean | null, contagem: ContagemDoMestre): ContagemDoMestre {
+  if (antes === false) return contagem;
+  const base = antes === null ? contagem : {};
+  const nova: ContagemDoMestre = {};
+  for (const i of cartao.itens) nova[i.posicao!] = base[i.posicao!] ?? '';
+  return nova;
 }
 
 /** Uma obra em que o mestre recebe, com o nome que o banco dá (o mesmo da lista). */
@@ -407,5 +433,102 @@ export function ultimaEntregaPorOc<T extends { id: number; ocId: string; recebid
       m.set(a.ocId, a);
     }
   }
+  return m;
+}
+
+// ---------------------------------------------------------------------------
+// A entrega pelo escritório, nas palavras do mestre (CTO-D1039)
+// ---------------------------------------------------------------------------
+
+/**
+ * A OC do Histórico no formato do cartão do mestre, para o escritório usar as
+ * mesmas peças do "Veio a quantidade toda?" (o tique e o quanto veio de cada
+ * item). O item sem posição (`posicao`) deixa o cartão sem a lista por item,
+ * como o cartão antigo do celular: a entrega grava sem os itens.
+ */
+export function cartaoDoEscritorio(
+  oc: { id: string; numero: string; obra_id: string; entrega_prevista?: string; itens: readonly { posicao?: number; descricao: string; quantidade: number; unidade: string }[] },
+  obra: string,
+  fornecedor: string,
+): CartaoAChegar {
+  return {
+    ocId: oc.id,
+    intervencaoId: oc.obra_id,
+    obra,
+    numero: oc.numero,
+    fornecedor,
+    combinadoPara: oc.entrega_prevista ?? '',
+    itens: oc.itens.map((i) => ({
+      ...(i.posicao ? { posicao: i.posicao } : {}),
+      descricao: i.descricao,
+      quantidade: i.quantidade,
+      unidade: i.unidade,
+    })),
+    total: 0,
+  };
+}
+
+/**
+ * O que falta para o "Registrar entrega" do escritório; '' quando pode. A
+ * ordem é a da caixa: a nota e o dia (que o escritório digita, e o mestre não),
+ * depois as perguntas do mestre, a contagem do "Só uma parte" e o "O que
+ * aconteceu?" das duas ou mais "Não".
+ */
+export function problemaDaEntregaDoEscritorio(
+  r: RespostasDoMestre,
+  notaFiscal: string,
+  recebidoEm: string,
+  hoje: string,
+  oQueAconteceu: string,
+  problemaDosItens = '',
+): string {
+  if (!notaFiscal.trim()) return 'Informe o número da nota fiscal.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(recebidoEm)) return 'Informe o dia do recebimento.';
+  if (recebidoEm > hoje) return 'O dia do recebimento não pode ser depois de hoje.';
+  const semResposta = PERGUNTAS_DO_MESTRE.find((p) => r[p.chave] === null);
+  if (semResposta) return `Falta responder: ${semResposta.texto}`;
+  if (r.tudo === false && problemaDosItens) return problemaDosItens;
+  if (oQueAconteceuObrigatorio(r) && !oQueAconteceu.trim()) return 'Conte o que aconteceu: tem mais de um "Não".';
+  return '';
+}
+
+/**
+ * O que o escritório respondeu → a avaliação do PS.02: a mesma tradução do
+ * mestre (`avaliacaoDoMestre`), com a nota como foi digitada, porque a caixa
+ * do escritório sempre a gravou assim.
+ */
+export function avaliacaoDoEscritorio(
+  r: RespostasDoMestre,
+  notaFiscal: string,
+  oQueAconteceu: string,
+  recebidoEm: string,
+): Avaliacao {
+  return { ...avaliacaoDoMestre(r, notaFiscal, oQueAconteceu, recebidoEm), notaFiscal: notaFiscal.trim() };
+}
+
+/** A nota para comparar: só os dígitos e sem os zeros da frente, porque "NF 001234" e "1234" são a mesma. */
+export function notaParaComparar(notaFiscal: string): string {
+  return numeroDaNotaEmDigitos(notaFiscal).replace(/^0+(?=\d)/, '');
+}
+
+/** Duas ou mais entregas da OC com a mesma nota: pode ser a mesma entrega registrada duas vezes. */
+export function temNotaRepetida(entregas: readonly { notaFiscal: string }[]): boolean {
+  const vistas = new Set<string>();
+  for (const e of entregas) {
+    const n = notaParaComparar(e.notaFiscal);
+    if (!n) continue;
+    if (vistas.has(n)) return true;
+    vistas.add(n);
+  }
+  return false;
+}
+
+/** As entregas de cada OC, na ordem em que vieram (o dia, depois a ordem de entrada). */
+export function entregasPorOc<T extends { id: number; ocId: string; recebidoEm: string }>(
+  avaliacoes: readonly T[],
+): Map<string, T[]> {
+  const m = new Map<string, T[]>();
+  for (const a of avaliacoes) m.set(a.ocId, [...(m.get(a.ocId) ?? []), a]);
+  for (const lista of m.values()) lista.sort((a, b) => a.recebidoEm.localeCompare(b.recebidoEm) || a.id - b.id);
   return m;
 }

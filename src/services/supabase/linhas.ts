@@ -259,3 +259,58 @@ export function linhaDoFornecedor(
     ...(novo ? { fornece_material: materialDaFilial } : {}),
   };
 }
+
+// ---------------------------------------------------------------------------
+// O cadastro novo pela função do Banco (CTO-D1041, contrato D1041a)
+// ---------------------------------------------------------------------------
+
+/**
+ * Os argumentos de `core.cadastrar_fornecedor_novo`: a mesma linha da
+ * gravação, sem `id` e sem `fornece_material` — o banco recusa chave fora da
+ * lista (`campo_desconhecido`) e decide o material pela regra da D519. O
+ * apelido da empresa é o nome fantasia que a pessoa digitou: o banco só o usa
+ * se a empresa nascer agora, e pede o nome se ele vier vazio.
+ */
+export function argumentosDoFornecedorNovo(f: Fornecedor): {
+  p_fornecedor: Record<string, unknown>;
+  p_apelido_empresa: string | null;
+} {
+  const linha = linhaDoFornecedor(f);
+  delete linha['id'];
+  delete linha['fornece_material'];
+  return { p_fornecedor: linha, p_apelido_empresa: f.nome_fantasia?.trim() || null };
+}
+
+/** O que a tela usa da resposta da função. */
+export interface FornecedorCadastrado {
+  id: string;
+  /** O CNPJ já era fornecedor: nada foi criado nem mudado. */
+  jaExistia: boolean;
+  razaoSocial: string;
+  /** Havia um pedido de cadastro que alguém recusou; o cadastro entrou mesmo assim. */
+  tinhaPedidoRecusado: boolean;
+}
+
+export function respostaDoCadastroNovo(data: unknown): FornecedorCadastrado {
+  const r = (data ?? {}) as Record<string, unknown>;
+  const id = r['fornecedor_id'];
+  if (typeof id !== 'string' || !id) throw new Error('Falha ao cadastrar fornecedor: o banco não devolveu o fornecedor.');
+  return {
+    id,
+    jaExistia: r['desfecho'] === 'ja_existia',
+    razaoSocial: typeof r['razao_social'] === 'string' ? r['razao_social'] : '',
+    tinhaPedidoRecusado: r['candidato_recusado'] != null,
+  };
+}
+
+/**
+ * A recusa da função com frase para a pessoa: `sem_permissao` (42501) e as
+ * travas de digitação (23514) trazem a frase pronta no `hint`, e ela vai
+ * sozinha — o começo da `message` é o código, que não é para gente. Sem
+ * `hint`, ou outro código (o `campo_desconhecido` é erro de programa), não há
+ * frase: o erro sobe cru.
+ */
+export function fraseDaRecusaDoCadastro(e: { code?: string; hint?: string | null }): string {
+  const dica = e.hint?.trim() ?? '';
+  return dica && (e.code === '23514' || e.code === '42501') ? dica : '';
+}

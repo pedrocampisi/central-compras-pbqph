@@ -21,7 +21,6 @@ vi.mock('../../src/services/supabase/entregasSemPapel', async (original) => ({
 }));
 
 import { EntregasSemPapel } from '../../src/features/recebimento/EntregasSemPapel';
-import { janelaEscolhida } from '../../src/domain/umaObra';
 import { normalizeOC } from '../../src/domain/normalize';
 import { useDataStore } from '../../src/stores/useDataStore';
 import { useEntregasSemPapelStore } from '../../src/stores/useEntregasSemPapelStore';
@@ -51,7 +50,9 @@ const linha = (avaliacaoId: number, ocId: string): Linha => ({
 const DA_A = linha(1, 'oc-a');
 const DA_B = linha(2, 'oc-b');
 
-const { inicio, fim } = janelaEscolhida('2026-11-16', '00:00', '2026-11-17', '23:59');
+// A máscara fica ligada até depois de amanhã, contado de hoje. Até 30/11/2026 o fim era
+// fixo em 17/11/2026, e o teste vencia com o calendário (achado na D1041).
+const fim = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
 const ligarAMascara = () =>
   act(() => {
     useUmaObraStore.getState().armar({
@@ -67,7 +68,6 @@ beforeEach(() => {
   useUmaObraStore.getState().desarmar();
   useDataStore.setState({ data: DADOS });
   useEntregasSemPapelStore.setState({ linhas: null, erro: '', carregando: false });
-  void inicio;
 });
 
 describe('a máscara liga com a lista das duas obras já carregada (achado 2)', () => {

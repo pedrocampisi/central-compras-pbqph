@@ -1,0 +1,8 @@
+/* O que está errado no CNPJ (CTO-D1041 §4.2): embaixo do campo, na cor de erro do modo. */
+.problema {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--erro);
+}

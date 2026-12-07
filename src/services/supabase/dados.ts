@@ -23,14 +23,17 @@ import type {
 } from '../../domain/types';
 import { CURRENT_SCHEMA_VERSION } from '../../domain/constants';
 import { revisoesDoBanco, secoesDoBanco } from '../../domain/ecr';
+import { posicaoDoItem } from '../../domain/normalize';
 import { fraseDaTravaDoBanco, type ErroDoBanco } from '../../domain/qualificacao';
 import { core, compras, supabase } from './client';
 import { traduzirErroDoBanco } from './erros';
 import { obraDaMascara } from '../storage/umaObra';
 import {
-  COLUNAS_DA_FORNECEDORES, bandeirasResolvidas, empresaResolvida, cabecalhoDaOc, classificacaoDoCadastroNovo, destinatarioDaLinhaDaObra,
-  ehFornecedorNovo, fotografiaDaLinhaDaOc, linhaDoFornecedor, linhasDosItens, paraEndereco, raizDoDocumento,
+  COLUNAS_DA_FORNECEDORES, bandeirasResolvidas, empresaResolvida, cabecalhoDaOc, destinatarioDaLinhaDaObra,
+  ehFornecedorNovo, fotografiaDaLinhaDaOc, linhaDoFornecedor, linhasDosItens, paraEndereco,
+  argumentosDoFornecedorNovo, fraseDaRecusaDoCadastro, respostaDoCadastroNovo, type FornecedorCadastrado,
 } from './linhas';
+export type { FornecedorCadastrado } from './linhas';
 
 // ---------------------------------------------------------------------------
 // Conversões entre o formato do banco (colunas planas) e o do app (objetos)
@@ -303,6 +306,8 @@ export function paraOc(l: Record<string, unknown>): OrdemCompra {
       ipi_pct: Number(i['ipi_pct']) || 0,
       desc_pct: Number(i['desc_pct']) || 0,
       prazo_entrega: vazio(i['prazo_entrega']),
+      // A chave da quantidade recebida por item (D794), a mesma do celular (CTO-D1039).
+      ...(posicaoDoItem(i['posicao']) ? { posicao: posicaoDoItem(i['posicao']) } : {}),
     }));
 
   return {
@@ -349,9 +354,15 @@ export function paraOc(l: Record<string, unknown>): OrdemCompra {
 // Gravação
 // ---------------------------------------------------------------------------
 
+/**
+ * Grava a EDIÇÃO de um fornecedor que já existe (`upsert` com `id`). O
+ * cadastro novo não passa mais por aqui: vai por `cadastrarFornecedorNovo`,
+ * a função do Banco (CTO-D1041). Se um cadastro novo chegar aqui por engano,
+ * ele é desviado para lá, e não para o `upsert` que a trava da empresa recusa.
+ */
 export async function salvarFornecedor(f: Fornecedor): Promise<string> {
-  const materialDaFilial = ehFornecedorNovo(f) ? await ensinarAMae(f) : true;
-  const { data, error } = await core().from('fornecedores').upsert(linhaDoFornecedor(f, materialDaFilial))
+  if (ehFornecedorNovo(f)) return (await cadastrarFornecedorNovo(f)).id;
+  const { data, error } = await core().from('fornecedores').upsert(linhaDoFornecedor(f))
     .select('id')
     .single();
   if (error) {
@@ -371,43 +382,26 @@ export async function salvarFornecedor(f: Fornecedor): Promise<string> {
 }
 
 /**
- * Cadastro NOVO: se a empresa-mãe (`core.empresa_raiz`) ainda não sabe se
- * vende material, ela aprende agora, e a filial fica em branco (CTO-D519, E4
- * — a regra de `classificacaoDoCadastroNovo`). Devolve o que vai na filial.
+ * O cadastro NOVO, pela função do Banco `core.cadastrar_fornecedor_novo`
+ * (CTO-D1041; contrato na carta D1041a do Banco, de 30/11/2026).
  *
- * Mãe antes de filial, de propósito: se a filial falhar depois, a mãe ficou
- * sabendo uma coisa que uma pessoa disse e que é verdade; na ordem inversa, a
- * filial nasceria em branco com a mãe sem saber — invisível para a OC.
+ * Antes, a gaveta fazia `upsert` direto na `core.fornecedores`, e o CNPJ de
+ * empresa que o banco não conhecia era barrado pela trava
+ * `fornecedores_raiz_pendura_na_empresa` — foi onde o Tiago parou. A função
+ * cria a empresa-mãe quando ela não existe, com o nome fantasia como apelido,
+ * e decide sozinha o "fornece material" pela regra da D519 (o que o antigo
+ * `ensinarAMae` fazia daqui).
  *
- * Raiz que o banco não conhece: a filial não entra (a chave estrangeira de
- * 26/08 recusa), e a empresa nasce com apelido dado por gente, na aprovação
- * — não por esta tela.
+ * Recusa com frase (o `hint`) sobe como `TravaDoBanco`, só com a frase; o
+ * resto sobe cru, porque ali a mensagem técnica é a informação útil.
  */
-async function ensinarAMae(f: Fornecedor): Promise<true | null> {
-  const raiz = raizDoDocumento(f.cnpj);
-  let mae: boolean | null | undefined;
-  if (raiz) {
-    const { data, error } = await core()
-      .from('empresa_raiz')
-      .select('fornece_material')
-      .eq('raiz', raiz)
-      .maybeSingle();
-    if (error) throw new Error(`Falha ao ler a empresa do fornecedor: ${error.message}`);
-    const linha = data as Record<string, unknown> | null;
-    mae = linha ? (typeof linha['fornece_material'] === 'boolean' ? linha['fornece_material'] : null) : undefined;
+export async function cadastrarFornecedorNovo(f: Fornecedor): Promise<FornecedorCadastrado> {
+  const { data, error } = await core().rpc('cadastrar_fornecedor_novo', argumentosDoFornecedorNovo(f));
+  if (error) {
+    const frase = fraseDaRecusaDoCadastro(error);
+    throw frase ? new TravaDoBanco(frase) : new Error(`Falha ao cadastrar fornecedor: ${error.message}`);
   }
-
-  const decisao = classificacaoDoCadastroNovo(mae);
-  if (decisao.ensinarMae && raiz) {
-    // `.is(null)`: só escreve se continua em branco — nunca sobre o que alguém disse.
-    const { error } = await core()
-      .from('empresa_raiz')
-      .update({ fornece_material: true })
-      .eq('raiz', raiz)
-      .is('fornece_material', null);
-    if (error) throw new Error(`Falha ao gravar a classificação da empresa: ${error.message}`);
-  }
-  return decisao.materialDaFilial;
+  return respostaDoCadastroNovo(data);
 }
 
 /** Estado da OC como o banco devolveu depois de gravar. */

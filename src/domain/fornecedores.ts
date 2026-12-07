@@ -461,3 +461,49 @@ export function escolherEmpresa(grupo: EmpresaDaLista | undefined, fornecedorAtu
 export function opcoesDeObra(lista: Obra[]): OpcaoPesquisavel[] {
   return lista.map((o) => ({ valor: o.id, rotulo: o.nome, ...(o.ativa ? {} : { desce: true }) }));
 }
+
+/** Um dígito verificador do CNPJ, pelo cálculo da Receita: pesos de 2 a 9, da direita para a esquerda, módulo 11. */
+function digitoDoCnpj(base: string): number {
+  let soma = 0;
+  let peso = 2;
+  for (let i = base.length - 1; i >= 0; i--) {
+    soma += Number(base[i]) * peso;
+    peso = peso === 9 ? 2 : peso + 1;
+  }
+  const resto = soma % 11;
+  return resto < 2 ? 0 : 11 - resto;
+}
+
+/**
+ * O que está errado no CNPJ digitado, em português; '' quando está certo ou em
+ * branco (CTO-D1041 §4.2). Confere os dois dígitos verificadores antes de
+ * mandar: um número trocado não chega ao banco, e a pessoa sabe o que olhar.
+ * A pontuação não importa: "11.222.333/0001-81" e "11222333000181" são o mesmo.
+ *
+ * O CNPJ com letras, que a Receita começou a dar em julho de 2026, ainda não
+ * entra: o resto da casa guarda só os dígitos, e a letra se perderia no
+ * caminho. A frase diz isso, em vez de dizer que o número está errado.
+ */
+export function problemaDoCnpj(texto: string): string {
+  const t = texto.trim();
+  if (!t) return '';
+  if (/[a-z]/i.test(t)) return 'Este CNPJ tem letras. O CNPJ com letras ainda não entra por esta tela: peça o cadastro ao escritório.';
+  const d = t.replace(/\D/g, '');
+  if (d.length !== 14) return `O CNPJ tem 14 números, e este tem ${d.length}. Confira o que foi digitado.`;
+  if (/^(\d)\1{13}$/.test(d)) return 'Este CNPJ não existe: são 14 números iguais.';
+  const primeiro = digitoDoCnpj(d.slice(0, 12));
+  const segundo = digitoDoCnpj(d.slice(0, 12) + primeiro);
+  if (`${primeiro}${segundo}` !== d.slice(12)) {
+    return 'Este CNPJ não confere: os dois últimos números não batem com os outros. Algum número pode ter sido trocado — confira na nota ou no cartão do CNPJ.';
+  }
+  return '';
+}
+
+/**
+ * Quando a gaveta confere o CNPJ (CTO-D1041 §4.2): sempre no cadastro novo; na
+ * edição, só se o CNPJ mudou. Um cadastro antigo com CNPJ errado continua
+ * podendo mudar o telefone sem ficar preso no número que ninguém mexeu.
+ */
+export function confereOCnpj(novo: boolean, antes: string | undefined, agora: string): boolean {
+  return novo || (antes ?? '').replace(/\D/g, '') !== agora.replace(/\D/g, '');
+}

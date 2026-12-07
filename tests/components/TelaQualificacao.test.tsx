@@ -22,6 +22,10 @@ vi.mock('../../src/services/supabase/qualificacao', async (original) => ({
 vi.mock('../../src/services/supabase/dados', async (original) => ({
   ...(await original<typeof import('../../src/services/supabase/dados')>()),
   salvarFornecedor: (...a: unknown[]) => banco.salvar(...a),
+  // O cadastro novo vai pela função do Banco (CTO-D1041).
+  cadastrarFornecedorNovo: async (...a: unknown[]) => ({
+    id: await banco.salvar(...a), jaExistia: false, razaoSocial: '', tinhaPedidoRecusado: false,
+  }),
 }));
 vi.mock('../../src/services/supabase/sync', () => ({ recarregarDados: () => banco.recarregar() }));
 const baixados = vi.hoisted(() => [] as { nome: string; tamanho: number }[]);

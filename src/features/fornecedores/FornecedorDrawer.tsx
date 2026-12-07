@@ -11,7 +11,7 @@ import { EnderecoFields } from '../../components/EnderecoFields/EnderecoFields';
 import { Button } from '../../components/Button/Button';
 import { useUiStore } from '../../stores/useUiStore';
 import { useAuthStore } from '../../stores/useAuthStore';
-import { salvarFornecedor } from '../../services/supabase/dados';
+import { cadastrarFornecedorNovo, salvarFornecedor } from '../../services/supabase/dados';
 import { recarregarDados } from '../../services/supabase/sync';
 import { podeEditar } from '../../services/supabase/auth';
 import { uid } from '../../domain/id';
@@ -19,10 +19,12 @@ import { formatarDocumento } from '../../domain/destinatario';
 import { nowIso } from '../../domain/format';
 import type { Fornecedor } from '../../domain/types';
 import { ecrsDaGaveta, seloDaFilial } from '../../domain/qualificacao';
+import { confereOCnpj, problemaDoCnpj } from '../../domain/fornecedores';
 import { AjudaDaEcr } from '../../components/Ajuda/AjudaDaEcr';
 import { useQualificacoesDoDia } from '../../stores/useQualificacaoStore';
 import { SeloDaQualificacao } from './SeloDaQualificacao';
 import { FichaDaEmpresa } from './FichaDaEmpresa';
+import styles from './FornecedorDrawer.module.css';
 
 interface Props {
   open: boolean;
@@ -65,6 +67,9 @@ export function FornecedorDrawer({ open, fornecedor, onClose, aoCriar }: Props) 
   const editaOk = podeEditar(perfil?.papel);
   const qualificacoes = useQualificacoesDoDia();
   const [fichaAberta, setFichaAberta] = useState(false);
+  // O CNPJ conferido na tela (CTO-D1041 §4.2): o aviso aparece quando a pessoa sai do campo, ou ao gravar.
+  const [cnpjTocado, setCnpjTocado] = useState(false);
+  const problemaCnpj = confereOCnpj(!fornecedor, fornecedor?.cnpj, form.cnpj) ? problemaDoCnpj(form.cnpj) : '';
 
   function set<K extends keyof Fornecedor>(key: K, value: Fornecedor[K]) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -79,14 +84,37 @@ export function FornecedorDrawer({ open, fornecedor, onClose, aoCriar }: Props) 
       showToast('Razão social é obrigatória.', 'warning');
       return;
     }
+    if (problemaCnpj) {
+      setCnpjTocado(true);
+      showToast(problemaCnpj, 'warning');
+      return;
+    }
     setSalvando(true);
     try {
       // Grava direto no banco; a lista é recarregada de lá em seguida.
-      const id = await salvarFornecedor({ ...form, atualizado_em: nowIso() });
+      if (fornecedor) {
+        await salvarFornecedor({ ...form, atualizado_em: nowIso() });
+        await recarregarDados();
+        showToast('Fornecedor atualizado.', 'success');
+        onClose();
+        return;
+      }
+      // O novo vai pela função do Banco, que cria a empresa quando ela ainda
+      // não existe (CTO-D1041). CNPJ que já é fornecedor não cria nem muda nada.
+      const r = await cadastrarFornecedorNovo({ ...form, atualizado_em: nowIso() });
       await recarregarDados();
-      showToast(fornecedor ? 'Fornecedor atualizado.' : 'Fornecedor criado.', 'success');
+      if (r.jaExistia) {
+        showToast(`Este CNPJ já está cadastrado, como ${r.razaoSocial || 'outro fornecedor'}. Nada foi criado nem mudado.`, 'info');
+      } else {
+        showToast(
+          r.tinhaPedidoRecusado
+            ? 'Fornecedor criado. Este CNPJ tinha um pedido de cadastro recusado antes; o cadastro entrou mesmo assim.'
+            : 'Fornecedor criado.',
+          'success',
+        );
+      }
       onClose();
-      if (!fornecedor) aoCriar?.(id);
+      aoCriar?.(r.id);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Falha ao gravar fornecedor.', 'error');
     } finally {
@@ -136,6 +164,16 @@ export function FornecedorDrawer({ open, fornecedor, onClose, aoCriar }: Props) 
           value={form.cnpj}
           placeholder="00.000.000/0000-00"
           onChange={(e) => set('cnpj', e.target.value)}
+          onBlur={() => setCnpjTocado(true)}
+          aria-invalid={cnpjTocado && !!problemaCnpj}
+          aria-describedby={cnpjTocado && problemaCnpj ? 'cnpj-problema' : undefined}
+          aviso={
+            cnpjTocado && problemaCnpj ? (
+              <span id="cnpj-problema" className={styles.problema} role="alert" data-problema-do-cnpj>
+                {problemaCnpj}
+              </span>
+            ) : undefined
+          }
         />
         <Field
           label="I.E."

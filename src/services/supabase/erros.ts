@@ -22,14 +22,10 @@ const TRAVAS: ReadonlyArray<readonly [string, string]> = [
     'fornecedores_cpf_pessoa_exige_pessoa',
     'Este fornecedor tem uma pessoa ligada ao cadastro, e por isso o contato responsável não pode ficar em branco. Preencha o contato e grave de novo.',
   ],
-  [
-    // Desde 26/08/2026 todo CNPJ novo precisa da empresa dele já cadastrada.
-    // Fornecedor de empresa nova entra por uma fila de aprovação que esta tela
-    // ainda não sabe usar — dizer isso é mais honesto que oferecer um botão
-    // que o banco vai recusar.
-    'fornecedores_raiz_pendura_na_empresa',
-    'O CNPJ é de uma empresa que ainda não está cadastrada. Fornecedor de empresa nova precisa ser aprovado antes de entrar por esta tela — peça o cadastro da empresa e tente de novo.',
-  ],
+  // A frase da `fornecedores_raiz_pendura_na_empresa` saiu em 30/11/2026
+  // (CTO-D1041): o fornecedor novo entra pela função do Banco, que cria a
+  // empresa junto, e a trava não dispara mais pela gaveta. Mandava pedir uma
+  // aprovação que ninguém na obra sabia onde pedir.
 ];
 
 /**
