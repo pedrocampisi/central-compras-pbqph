@@ -2,9 +2,11 @@
  * O acesso do mestre pelo QR (CTO-D696 §4; Banco D696 §3, D697): o que o QR
  * carrega, de onde ele é lido e quanto tempo falta. Lógica pura, sem tela.
  *
- * O Banco devolve um link de entrada de uso único (`generateLink`, magiclink).
- * A tela NÃO desenha esse link: desenha o endereço da OC com o código do link
- * depois do `#` (`/#entrar=<código>&tipo=magiclink`). Três razões:
+ * O Banco devolve um link com um código de uso único: desde a D1036b, um
+ * `qr_do_mestre`, que vale 24 horas; antes, o link de entrada do Auth
+ * (`generateLink`, magiclink), que valia uma hora. A tela NÃO desenha esse
+ * link: desenha o endereço da OC com o código depois do `#`
+ * (`/#entrar=<código>&tipo=<tipo>`). Três razões:
  *
  *   1. **O iPhone.** O ícone na tela do iPhone tem cookies e memória separados do
  *      Safari, e nada passa de um para o outro (Apple, WWDC23 "What's new in web
@@ -17,7 +19,7 @@
  *   3. **Um QR menos denso** (o endereço é mais curto): a câmera lê de mais longe.
  *
  * O código é o mesmo segredo do link, com as mesmas travas: uso único, só para
- * perfil `mestre` (a trava mora no banco).
+ * perfil `mestre` (as travas moram no banco).
  *
  * Dois tipos (Banco D1036b): `qr_do_mestre`, o QR de 24 horas, cujo código é
  * do Banco e se troca na `entrar-pelo-qr` pelo link de entrada na hora da
