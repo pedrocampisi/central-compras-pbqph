@@ -1,11 +1,11 @@
 # Índice — o que vale hoje
 
-> **Data:** 07/09/2026
+> **Data:** 11/12/2026
 > **Estado:** VALE HOJE
 > **Escopo:** a porta de `docs/` — o que vale hoje e onde está. **NÃO** lista cartas (a gaveta é a verdade, Decisão 7) nem o que já fechou (`Arquivo_Morto/INDICE.md`).
 
 **Projeto:** Central de Compras PBQP-H (Ordem de Compra) · branch de trabalho **`main`** ·
-**atualizado em 07/09/2026**
+**atualizado em 11/12/2026**
 
 > ⏹️ **`migracao-supabase` está aposentado desde 04/09/2026** — juntado à `main`, mantido no
 > repositório e sem receber nada mais. Ramo declarado morto não atrapalha; ramo que ninguém sabe
@@ -46,7 +46,7 @@ direção da carta** — não é preciso abrir para saber quem deve resposta:
 
 **Toda pendência que dependa do banco entra na caixa**, nunca em mensagem avulsa ao Pedro.
 
-**Não há tabela de cartas aqui, e é de propósito.** Os dois cadernos acumulativos que ocupavam
+**Não há tabela de cartas aqui, e é de propósito: a pasta é a verdade, liste a pasta.** Os dois cadernos acumulativos que ocupavam
 este lugar foram encerrados em 28/08/2026 — caderno que nunca fecha não pode ser arquivado,
 porque metade dele está sempre em aberto. Hoje **cada assunto é uma carta datada**, e a gaveta
 em que ela está diz tudo o que o índice diria. Listá-las aqui seria a segunda lista que a lei
@@ -56,6 +56,7 @@ proíbe.
 |---|---|
 | [Arquivo_Morto/LEIA-ME.md](Arquivo_Morto/LEIA-ME.md) | A convenção antiga do correio, **substituída pela lei em 20/08/2026**. É registro |
 | [Arquivo_Morto/INDICE.md](Arquivo_Morto/INDICE.md) | Onde foi parar cada carta encerrada, e **por quê** |
+| [Historico/](Historico/) | O caderno `PLANEJAMENTO.md` de agosto a outubro de 2026, um arquivo por mês (`PLANEJAMENTO_AAAA-MM.md`), tirado do caderno vivo em 11/12/2026 (D1071e), sem mudar uma letra. **Não se edita.** Cópia do índice de antes da faxina: `Historico/INDICE_ate_2026-12-11.md` |
 | [Pericias/2026-11-10_pericia_codex_pintura-da-oc.md](Pericias/2026-11-10_pericia_codex_pintura-da-oc.md) | O laudo do perito (Codex) sobre a pintura "Dia e noite", do `5e08819` ao `fdc1b86`: seis achados. A triagem (D1034k) deu os seis como verdadeiros e os consertou no ramo `d1034-d-a-triagem`. É registro |
 
 ## Onde está o estado da migração
